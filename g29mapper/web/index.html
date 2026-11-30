@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G29 Mapper</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Saira:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#14171c; --stage:#181c22; --panel:#1c2028; --raise:#252a34; --line:#323844;
+  --text:#eef1f5; --muted:#8d96a3; --faint:#5d6571;
+  --accent:#2fa8ff; --glow:rgba(47,168,255,.38);
+  --gas:#3ddc84; --brake:#ff4d5e; --clutch:#b98cff; --amber:#ffb547;
+  --display:"Saira","Bahnschrift","Segoe UI",sans-serif;
+  --body:"Barlow","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.45 var(--body);
+  display:grid;grid-template:"top top top" 60px "rail stage panel" 1fr "tele tele tele" 92px / 92px 1fr 372px;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-family:var(--display);font-variant-numeric:tabular-nums}
+
+/* ---------- barre du haut */
+header{grid-area:top;display:flex;align-items:center;gap:14px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--bg)}
+.device{display:flex;align-items:center;gap:10px;min-width:0}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--faint);flex:none}
+.dot.on{background:var(--gas);box-shadow:0 0 10px rgba(61,220,132,.6)}
+.device b{font:600 17px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.device span{color:var(--muted);font-size:13px;white-space:nowrap}
+.spacer{flex:1}
+.profile{display:flex;align-items:center;gap:8px}
+select{background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:7px 30px 7px 11px;appearance:none;
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 15px) 52%,calc(100% - 10px) 52%;background-size:5px 5px;background-repeat:no-repeat;cursor:pointer}
+.profile select{min-width:210px;font-weight:600}
+.btn{background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:7px 14px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#47505e}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#06121d;font-weight:600}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.ghost{background:none;border-color:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--text);border-color:var(--line)}
+.btn.warn{border-color:var(--amber);color:var(--amber)}
+.modified{color:var(--amber);font-size:13px;display:none}
+.modified.show{display:inline}
+.engine{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
+
+/* ---------- rail */
+nav{grid-area:rail;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:10px 0;gap:2px}
+nav button{background:none;border:0;border-left:3px solid transparent;padding:12px 0 10px;cursor:pointer;color:var(--muted);
+  display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12.5px}
+nav button svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+nav button:hover{color:var(--text)}
+nav button[aria-selected=true]{color:var(--text);border-left-color:var(--accent);background:linear-gradient(90deg,rgba(47,168,255,.10),transparent)}
+nav button[aria-selected=true] svg{stroke:var(--accent)}
+
+/* ---------- scène */
+main{grid-area:stage;position:relative;overflow:hidden;
+  background:radial-gradient(ellipse 60% 55% at 50% 52%,#222a36 0%,var(--stage) 55%,var(--bg) 100%)}
+.view{position:absolute;inset:0;display:none;padding:26px}
+.view.active{display:flex;flex-direction:column}
+.view h1{font:600 22px var(--display);margin:0;letter-spacing:.01em}
+.view .lead{color:var(--muted);margin:4px 0 0;max-width:62ch}
+.fill{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+
+/* manette */
+#pad{width:100%;height:100%;max-width:1000px}
+#pad .shell{fill:#232a35;stroke:#3a4351;stroke-width:1.5}
+#pad .shell-hi{fill:none;stroke:rgba(255,255,255,.05);stroke-width:8}
+#pad .ctl{cursor:pointer}
+#pad .ctl .k{fill:#2c3441;stroke:#4a5465;stroke-width:1.5;transition:fill .08s,stroke .08s}
+#pad .ctl text{fill:var(--muted);font:600 14px var(--display);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+#pad .ctl:hover .k{stroke:#7c8798}
+#pad .ctl.sel .k{stroke:var(--accent);stroke-width:2.5}
+#pad .ctl.on .k{fill:var(--accent);stroke:var(--accent);filter:drop-shadow(0 0 8px var(--glow))}
+#pad .ctl.on text{fill:#06121d}
+#pad .trigfill{fill:var(--accent);opacity:.85}
+#pad .lead{stroke:#3d4552;stroke-width:1;fill:none}
+#pad .lead.sel{stroke:var(--accent)}
+#pad .badge{cursor:pointer}
+#pad .badge rect{fill:#1f242d;stroke:#363d4a}
+#pad .badge:hover rect{stroke:#5b6676}
+#pad .badge.sel rect{stroke:var(--accent);fill:#1b2633}
+#pad .badge.wait rect{stroke:var(--amber);fill:#2a2418}
+#pad .badge .src{fill:var(--text);font:500 14px var(--body)}
+#pad .badge .src.none{fill:var(--faint)}
+#pad .badge .tgt{fill:var(--muted);font:600 12px var(--display)}
+#pad .badge.on rect{stroke:var(--accent)}
+
+/* courbe & historique */
+canvas.plot{width:100%;height:100%;display:block}
+.plotwrap{flex:1;min-height:0;margin-top:18px;border:1px solid var(--line);border-radius:14px;background:rgba(14,17,21,.55);position:relative}
+.legend{display:flex;gap:18px;color:var(--muted);font-size:13px;margin-top:10px}
+.legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+
+/* pédales */
+.pedals{display:flex;gap:44px;align-items:flex-end;justify-content:center;height:100%;padding-bottom:10px}
+.pedal{display:flex;flex-direction:column;align-items:center;gap:12px;width:120px}
+.pedal .well{width:74px;height:min(46vh,340px);border-radius:16px;background:#12151a;border:1px solid var(--line);position:relative;overflow:hidden}
+.pedal .well div{position:absolute;left:0;right:0;bottom:0;height:0%;border-radius:0 0 15px 15px}
+.pedal .pct{font:600 30px var(--display)}
+.pedal .name{color:var(--muted)}
+.pedal .tgtlbl{font-size:13px;color:var(--faint)}
+
+/* volant */
+.wheelbig{width:min(52vh,420px);height:min(52vh,420px)}
+.wheelbig .rim{fill:none;stroke:#2e3542;stroke-width:26}
+.wheelbig .rimhi{fill:none;stroke:#3a4352;stroke-width:2}
+.wheelbig .spoke{fill:#2a313c}
+.wheelbig .mark{fill:var(--accent)}
+.angle-readout{font:600 44px var(--display);text-align:center;margin-top:8px}
+.angle-sub{color:var(--muted);text-align:center}
+
+/* ---------- panneau */
+aside{grid-area:panel;border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;padding:22px 22px 30px}
+aside h2{font:600 18px var(--display);margin:0 0 4px}
+aside h3{font:600 14.5px var(--display);margin:24px 0 10px;color:var(--text)}
+aside p{color:var(--muted);margin:0 0 12px;font-size:14px}
+.field{margin:14px 0}
+.field .row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:7px}
+.field label{font-size:14px}
+.field .val{font:600 14px var(--display);color:var(--accent)}
+.field .hint{font-size:12.5px;color:var(--faint);margin-top:5px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:22px;background:transparent;cursor:pointer;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line) var(--p))}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--p),var(--line) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;margin-top:-6px;box-shadow:0 0 0 4px var(--glow)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 4px var(--glow)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--raise);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13.5px;cursor:pointer}
+.chip[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:rgba(47,168,255,.1)}
+.chip .x{margin-left:8px;color:var(--faint)}
+.chip:hover .x{color:var(--brake)}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;cursor:pointer;font-size:14px}
+.toggle input{appearance:none;width:38px;height:22px;border-radius:11px;background:var(--line);position:relative;cursor:pointer;flex:none;transition:background .15s}
+.toggle input::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:3px;left:3px;transition:left .15s}
+.toggle input:checked{background:var(--accent)}
+.toggle input:checked::after{left:19px}
+.grid2{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px}
+.grid2 label{display:block;font-size:13px;color:var(--muted);margin-bottom:5px}
+.grid2 select,.grid2 input[type=text]{width:100%}
+input[type=text]{background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:7px 11px}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0;background:#20252e}
+.card h4{margin:0 0 10px;font:600 15px var(--display);display:flex;align-items:center;gap:8px}
+.swatch{width:10px;height:10px;border-radius:3px;display:inline-block}
+.waiting{border:1px solid var(--amber);background:#2a2418;color:var(--amber);border-radius:12px;padding:14px;margin:14px 0}
+.waiting b{display:block;font:600 16px var(--display);margin-bottom:4px}
+table.map{width:100%;border-collapse:collapse;font-size:14px}
+table.map td{padding:7px 4px;border-bottom:1px solid var(--line)}
+table.map td:last-child{text-align:right;font:600 14px var(--display);color:var(--accent)}
+table.map tr{cursor:pointer}
+table.map tr:hover td{background:rgba(255,255,255,.02)}
+.axes{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:13px;color:var(--muted)}
+.axes span b{color:var(--text);font-weight:500}
+.warn-list p{color:var(--amber)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+
+/* ---------- télémétrie */
+footer{grid-area:tele;border-top:1px solid var(--line);display:flex;align-items:center;gap:30px;padding:0 22px;background:var(--bg)}
+.tw{display:flex;align-items:center;gap:12px}
+.tw svg{width:56px;height:56px}
+.tw .deg{font:600 22px var(--display);min-width:92px}
+.tw small{display:block;color:var(--muted);font:400 12.5px var(--body)}
+.meter{flex:1;min-width:130px}
+.meter .lbl{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-bottom:6px}
+.meter .lbl b{font:600 13px var(--display);color:var(--text)}
+.bar{height:8px;border-radius:4px;background:#232832;position:relative;overflow:hidden}
+.bar div{position:absolute;top:0;bottom:0;left:0;width:0}
+.bar.center::before{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--faint)}
+.status{color:var(--muted);font-size:13px;max-width:330px;line-height:1.35}
+.status b{color:var(--text);font-weight:500}
+
+.toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--raise);border:1px solid var(--line);
+  padding:10px 16px;border-radius:10px;transition:.2s;pointer-events:none;z-index:9}
+.toast.show{opacity:1;transform:translateX(-50%)}
+.toast.err{border-color:var(--brake);color:#ffc2c8}
+.offline{position:fixed;inset:0;background:rgba(10,12,15,.82);display:none;align-items:center;justify-content:center;z-index:10;text-align:center}
+.offline.show{display:flex}
+.offline b{font:600 20px var(--display);display:block;margin-bottom:6px}
+
+@media (max-width:1100px){
+  body{grid-template:"top" auto "rail" auto "stage" 62vh "panel" auto "tele" auto / minmax(0,1fr);overflow:auto}
+  .profile{flex-wrap:wrap;width:100%}.profile select{min-width:0;flex:1 1 100%}.spacer{display:none}
+  .view{padding:16px}.view .lead{font-size:14px}
+  .meter{min-width:calc(50% - 7px);flex:none}
+  header{flex-wrap:wrap;padding:10px 14px}
+  nav{flex-direction:row;border-right:0;border-bottom:1px solid var(--line);padding:0;overflow-x:auto}
+  nav button{flex:1;border-left:0;border-bottom:3px solid transparent;min-width:84px}
+  nav button[aria-selected=true]{border-bottom-color:var(--accent);background:none}
+  aside{border-left:0;border-top:1px solid var(--line)}
+  footer{flex-wrap:wrap;padding:12px 14px;gap:14px}
+  .status{max-width:none;width:100%}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="device"><span class="dot" id="dot"></span><b id="devName">Recherche du volant…</b><span id="devOut"></span></div>
+  <div class="spacer"></div>
+  <div class="profile">
+    <select id="profileSel" aria-label="Profil de conduite"></select>
+    <span class="modified" id="modified">Modifié</span>
+    <button class="btn primary" id="saveBtn">Enregistrer</button>
+    <button class="btn ghost" id="saveAsBtn">Enregistrer sous…</button>
+    <button class="btn ghost" id="resetBtn">Réinitialiser</button>
+  </div>
+  <div class="engine"><span class="num" id="hz">0 Hz</span><button class="btn" id="engineBtn">Arrêter</button></div>
+</header>
+
+<nav role="tablist" aria-label="Sections">
+  <button role="tab" data-tab="pad" aria-selected="true">
+    <svg viewBox="0 0 32 32"><path d="M9 9h14c4 0 6 3 7 8l1 5c.5 3-1.5 5-4 5-1.6 0-2.6-1-3.6-2.4L21 21H11l-2.4 3.6C7.6 26 6.6 27 5 27c-2.5 0-4.5-2-4-5l1-5c1-5 3-8 7-8z"/><path d="M8 15v4M6 17h4"/><circle cx="23" cy="15.5" r=".8"/><circle cx="25.5" cy="18" r=".8"/></svg>Manette</button>
+  <button role="tab" data-tab="steer" aria-selected="false">
+    <svg viewBox="0 0 32 32"><path d="M4 28V4M4 28h24"/><path d="M4 28C12 27 16 22 18 15S24 6 28 5"/></svg>Direction</button>
+  <button role="tab" data-tab="dyn" aria-selected="false">
+    <svg viewBox="0 0 32 32"><path d="M3 22c4 0 5-12 9-12s4 8 7 8 4-6 10-6"/><path d="M3 27h26"/></svg>Dynamique</button>
+  <button role="tab" data-tab="pedals" aria-selected="false">
+    <svg viewBox="0 0 32 32"><rect x="5" y="8" width="7" height="18" rx="2"/><rect x="20" y="4" width="7" height="22" rx="2"/><path d="M8.5 22v-5M23.5 22v-9"/></svg>Pédales</button>
+  <button role="tab" data-tab="wheel" aria-selected="false">
+    <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12"/><circle cx="16" cy="18" r="3.5"/><path d="M4.5 14.5 12.6 17M27.5 14.5 19.4 17M16 21.5V28"/></svg>Volant</button>
+</nav>
+
+<main>
+  <section class="view active" id="view-pad" role="tabpanel">
+    <h1>Mapping de la manette</h1>
+    <p class="lead">Clique sur un bouton de la manette pour choisir ce qui le déclenche sur ton volant. Les boutons s'allument quand tu appuies dessus.</p>
+    <div class="fill"><svg id="pad" viewBox="-40 0 980 450" aria-label="Manette virtuelle"></svg></div>
+  </section>
+
+  <section class="view" id="view-steer" role="tabpanel">
+    <h1>Courbe de direction</h1>
+    <p class="lead">Ce que le jeu reçoit pour chaque angle du volant. Les pointillés montrent un joystick linéaire, pour comparer.</p>
+    <div class="plotwrap"><canvas class="plot" id="curve"></canvas></div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>Ta courbe</span><span><i style="background:var(--faint)"></i>Joystick linéaire</span><span><i style="background:var(--amber)"></i>Sortie actuelle, après dynamique</span></div>
+  </section>
+
+  <section class="view" id="view-dyn" role="tabpanel">
+    <h1>Réponse dans le temps</h1>
+    <p class="lead">Les 3 dernières secondes. Si la ligne bleue traîne derrière la grise, la direction a du retard : augmente les vitesses.</p>
+    <div class="plotwrap"><canvas class="plot" id="hist"></canvas></div>
+    <div class="legend"><span><i style="background:var(--faint)"></i>Position du volant</span><span><i style="background:var(--accent)"></i>Envoyé au jeu</span></div>
+  </section>
+
+  <section class="view" id="view-pedals" role="tabpanel">
+    <h1>Pédales</h1>
+    <p class="lead">La course réelle de chaque pédale, après calibration, deadzone et courbe.</p>
+    <div class="fill"><div class="pedals" id="pedalsBig"></div></div>
+  </section>
+
+  <section class="view" id="view-wheel" role="tabpanel">
+    <h1>Volant</h1>
+    <p class="lead">Mets le volant bien droit avant de calibrer le centre.</p>
+    <div class="fill" style="flex-direction:column">
+      <svg class="wheelbig" viewBox="-110 -110 220 220" aria-hidden="true">
+        <g id="bigWheel">
+          <circle class="rim" r="90"/><circle class="rimhi" r="103"/><circle class="rimhi" r="77"/>
+          <path class="spoke" d="M-28 -6 L-82 4 L-80 22 L-26 14 Z"/><path class="spoke" d="M28 -6 L82 4 L80 22 L26 14 Z"/>
+          <path class="spoke" d="M-11 26 L11 26 L14 84 L-14 84 Z"/>
+          <circle r="30" fill="#252c37" stroke="#3a4352" stroke-width="2"/>
+          <rect class="mark" x="-5" y="-104" width="10" height="28" rx="3"/>
+        </g>
+      </svg>
+      <div class="angle-readout num" id="bigAngle">0°</div>
+      <div class="angle-sub" id="bigAngleSub"></div>
+    </div>
+  </section>
+</main>
+
+<aside id="panel" aria-live="polite"></aside>
+
+<footer>
+  <div class="tw">
+    <svg viewBox="-30 -30 60 60" aria-hidden="true"><g id="miniWheel"><circle r="24" fill="none" stroke="#323844" stroke-width="5"/><rect x="-2" y="-29" width="4" height="10" rx="1.5" fill="var(--accent)"/><path d="M-22 -2 L-6 2 L6 2 L22 -2 M0 6 V22" stroke="#323844" stroke-width="4" fill="none"/></g></svg>
+    <div class="deg num" id="tAngle">0°<small>volant</small></div>
+  </div>
+  <div class="meter"><div class="lbl">Stick envoyé <b class="num" id="tStick">0 %</b></div><div class="bar center"><div id="tStickBar" style="background:var(--accent)"></div></div></div>
+  <div class="meter"><div class="lbl">Accélérateur <b class="num" id="tGas">0 %</b></div><div class="bar"><div id="tGasBar" style="background:var(--gas)"></div></div></div>
+  <div class="meter"><div class="lbl">Frein <b class="num" id="tBrake">0 %</b></div><div class="bar"><div id="tBrakeBar" style="background:var(--brake)"></div></div></div>
+  <div class="meter"><div class="lbl">Embrayage <b class="num" id="tClutch">0 %</b></div><div class="bar"><div id="tClutchBar" style="background:var(--clutch)"></div></div></div>
+  <div class="status" id="status"></div>
+</footer>
+
+<div class="toast" id="toast" role="status"></div>
+<div class="offline" id="offline"><div><b>Connexion au moteur perdue</b>Vérifie que G29 Mapper tourne toujours sur ton PC. Reconnexion automatique…</div></div>
+
+<script>
+"use strict";
+/* ============================================================ données */
+const PEDALS = {throttle:{name:"Accélérateur",color:"var(--gas)"}, brake:{name:"Frein",color:"var(--brake)"}, clutch:{name:"Embrayage",color:"var(--clutch)"}};
+const PEDAL_TARGET_NAMES = {none:"Rien", RT:"Gâchette droite", LT:"Gâchette gauche", "LS_Y+":"Stick gauche haut", "LS_Y-":"Stick gauche bas", "RS_Y+":"Stick droit haut", "RS_Y-":"Stick droit bas"};
+// Noms habituels des boutons du G29 (version PlayStation) dans Windows.
+const WHEEL_BTN = {0:"Croix",1:"Carré",2:"Rond",3:"Triangle",4:"Palette droite",5:"Palette gauche",6:"R2",7:"L2",8:"Share",9:"Options",10:"R3",11:"L3",
+  12:"Vitesse 1",13:"Vitesse 2",14:"Vitesse 3",15:"Vitesse 4",16:"Vitesse 5",17:"Vitesse 6",18:"Marche arrière",19:"Plus",20:"Moins",21:"Molette droite",22:"Molette gauche",23:"Entrée",24:"PS"};
+const PAD_NAMES = {A:"A",B:"B",X:"X",Y:"Y",LB:"Bumper gauche",RB:"Bumper droit",LT:"Gâchette gauche",RT:"Gâchette droite",BACK:"View",START:"Menu",GUIDE:"Guide",
+  LS:"Stick gauche",RS:"Stick droit",UP:"Croix haut",DOWN:"Croix bas",LEFT:"Croix gauche",RIGHT:"Croix droite",DPAD:"Croix directionnelle"};
+const wname = i => WHEEL_BTN[i] ?? `Bouton ${i}`;
+
+/* Disposition de la manette (coordonnées du viewBox 900×450). side : colonne du badge. */
+const CTL = [
+  {id:"LT",  x:305,y:58,  side:"L",by:40},
+  {id:"LB",  x:305,y:96,  side:"L",by:98},
+  {id:"LS",  x:330,y:182, side:"L",by:162},
+  {id:"BACK",x:408,y:182, side:"L",by:226},
+  {id:"DPAD",x:380,y:262, side:"L",by:290},
+  {id:"GUIDE",x:450,y:140,side:"L",by:354},
+  {id:"RT",  x:595,y:58,  side:"R",by:40},
+  {id:"RB",  x:595,y:96,  side:"R",by:98},
+  {id:"Y",   x:580,y:152, side:"R",by:150},
+  {id:"B",   x:618,y:190, side:"R",by:196},
+  {id:"A",   x:580,y:228, side:"R",by:242},
+  {id:"X",   x:542,y:190, side:"R",by:288},
+  {id:"START",x:492,y:182,side:"R",by:334},
+  {id:"RS",  x:520,y:262, side:"R",by:380},
+];
+
+const S = {cfg:null, snap:{}, tab:"pad", sel:null, version:0, curve:null, interacting:false};
+const $ = s => document.querySelector(s);
+const fmt = (v,d=0) => (+v).toFixed(d).replace(".",",");
+const pct = v => `${fmt(v*100)} %`;
+
+/* ============================================================ API */
+async function api(method, path, body){
+  const r = await fetch(path,{method,headers:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
+  const data = await r.json().catch(()=>({}));
+  if(!r.ok){ toast(data.detail || `Erreur ${r.status}`, true); throw new Error(data.detail); }
+  if(data.version) S.version = data.version;
+  if("dirty" in data) setDirty(data.dirty);
+  return data;
+}
+async function loadState(){
+  S.cfg = await api("GET","/api/state");
+  S.version = S.cfg.version;
+  setDirty(S.cfg.dirty);
+  const sel = $("#profileSel");
+  sel.innerHTML = S.cfg.profiles.map(p=>`<option${p===S.cfg.profile_name?" selected":""}>${esc(p)}</option>`).join("");
+  drawPad();
+  if(!S.interacting) renderPanel();
+  if(S.tab==="steer") loadCurve();
+}
+const esc = s => String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+let pending = {settings:{}, profile:{}}, timers = {};
+function setPath(obj, path, v){ let o=obj; path.slice(0,-1).forEach(k=>o=o[k]??=({})); o[path.at(-1)]=v; }
+function patch(scope, path, value){
+  setPath(scope==="profile"?S.cfg.profile:S.cfg.settings, path, value);   // affichage immédiat
+  setPath(pending[scope], path, value);
+  clearTimeout(timers[scope]);
+  timers[scope] = setTimeout(async ()=>{
+    const body = pending[scope]; pending[scope] = {};
+    await api("PATCH",`/api/${scope}`,body).catch(()=>loadState());
+    if(scope==="profile" || path[0]==="wheel") loadCurve();
+  }, 70);
+}
+function setDirty(d){ $("#modified").classList.toggle("show", !!d); }
+
+/* ============================================================ manette SVG */
+function drawPad(){
+  const svg = $("#pad"); if(!S.cfg) return;
+  const map = S.cfg.settings.buttons;
+  const sources = t => Object.entries(map).filter(([,v])=>v===t).map(([k])=>wname(+k));
+  const pedalsTo = t => Object.entries(S.cfg.settings.pedals).filter(([,p])=>p.target===t).map(([n])=>PEDALS[n].name);
+  const label = id => {
+    if(id==="LS") return ["Volant (direction)"];
+    if(id==="LT"||id==="RT") return [...pedalsTo(id), ...sources(id)];
+    if(id==="RS") return [...pedalsTo("RS_Y+"),...pedalsTo("RS_Y-"),...sources("RS")];
+    if(id==="DPAD"){ const d=["UP","DOWN","LEFT","RIGHT"].flatMap(sources); return [S.cfg.settings.hat_to_dpad?"Croix du volant":"", ...d].filter(Boolean); }
+    return sources(id);
+  };
+  let h = `<defs><radialGradient id="shellG" cx="50%" cy="30%" r="70%"><stop offset="0" stop-color="#2c3542"/><stop offset="1" stop-color="#1e242d"/></radialGradient></defs>`;
+  // leaders + badges
+  for(const c of CTL){
+    const bx = c.side==="L" ? -34 : 744, bw = 186;
+    const ex = c.side==="L" ? bx+bw : bx;
+    const srcs = label(c.id);
+    const txt = srcs.length ? srcs.join(", ") : "Non assigné";
+    const wait = S.snap.detect && (S.sel===c.id || (c.id==="DPAD" && ["UP","DOWN","LEFT","RIGHT"].includes(S.snap.detect))) && S.snap.detect;
+    h += `<path class="lead${S.sel===c.id?" sel":""}" d="M${c.x} ${c.y} L${c.side==="L"?ex+18:ex-18} ${c.by+17} L${ex} ${c.by+17}"/>`;
+    h += `<g class="badge${S.sel===c.id?" sel":""}${wait?" wait":""}" data-id="${c.id}" tabindex="0" role="button" aria-label="${esc(PAD_NAMES[c.id])} : ${esc(txt)}">
+      <rect x="${bx}" y="${c.by}" width="${bw}" height="34" rx="8"/>
+      <text class="tgt" x="${bx+12}" y="${c.by+21.5}">${c.id==="DPAD"?"✚":c.id==="GUIDE"?"◉":c.id}</text>
+      <text class="src${srcs.length?"":" none"}" x="${bx+(c.id.length>2?64:40)}" y="${c.by+22}">${esc(trunc(wait?"Appuie…":txt, c.id.length>2?12:16))}</text></g>`;
+  }
+  // coque
+  h += `<g transform="translate(130,22)">
+    <path class="shell" fill="url(#shellG)" d="M180 92C122 92 94 120 80 170L42 300C28 352 54 394 94 394C124 394 142 374 162 346L198 300C208 288 220 282 236 282H404C420 282 432 288 442 300L478 346C498 374 516 394 546 394C586 394 612 352 598 300L560 170C546 120 518 92 460 92Z"/></g>`;
+  // gâchettes
+  for(const [id,x] of [["LT",270],["RT",560]]){
+    h += `<g class="ctl" data-id="${id}"><rect class="k" x="${x}" y="36" width="70" height="42" rx="12"/>
+      <clipPath id="clip${id}"><rect x="${x}" y="36" width="70" height="42" rx="12"/></clipPath>
+      <rect class="trigfill" id="fill${id}" clip-path="url(#clip${id})" x="${x}" y="78" width="70" height="0"/><text x="${x+35}" y="57">${id}</text></g>`;
+  }
+  h += `<g class="ctl" data-id="LB"><rect class="k" x="250" y="86" width="110" height="20" rx="10"/><text x="305" y="96" style="font-size:12px">LB</text></g>`;
+  h += `<g class="ctl" data-id="RB"><rect class="k" x="540" y="86" width="110" height="20" rx="10"/><text x="595" y="96" style="font-size:12px">RB</text></g>`;
+  h += `<g class="ctl" data-id="LS"><circle class="k" cx="330" cy="182" r="36"/><circle id="lsCap" cx="330" cy="182" r="22" fill="#38414f" stroke="#566174"/></g>`;
+  h += `<g class="ctl" data-id="RS"><circle class="k" cx="520" cy="262" r="32"/><circle id="rsCap" cx="520" cy="262" r="20" fill="#38414f" stroke="#566174"/></g>`;
+  // croix : 4 directions cliquables, sélection = DPAD
+  const dp = {UP:[380,240],DOWN:[380,284],LEFT:[358,262],RIGHT:[402,262]};
+  h += `<g class="ctl" data-id="DPAD"><rect class="k" x="358" y="252" width="44" height="20" rx="4" style="pointer-events:none"/>`;
+  for(const [d,[x,y]] of Object.entries(dp)) h += `<rect class="k dp" data-dir="${d}" x="${x-11}" y="${y-11}" width="22" height="22" rx="4"/>`;
+  h += `</g>`;
+  for(const [id,x,y] of [["Y",580,152],["X",542,190],["B",618,190],["A",580,228]])
+    h += `<g class="ctl" data-id="${id}"><circle class="k" cx="${x}" cy="${y}" r="18"/><text x="${x}" y="${y}">${id}</text></g>`;
+  h += `<g class="ctl" data-id="BACK"><rect class="k" x="394" y="173" width="28" height="18" rx="9"/></g>`;
+  h += `<g class="ctl" data-id="START"><rect class="k" x="478" y="173" width="28" height="18" rx="9"/></g>`;
+  h += `<g class="ctl" data-id="GUIDE"><circle class="k" cx="450" cy="140" r="20"/></g>`;
+  svg.innerHTML = h;
+  svg.querySelectorAll(".ctl,.badge").forEach(el=>{
+    el.addEventListener("click",()=>select(el.dataset.id));
+    el.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); select(el.dataset.id);} });
+    if(el.dataset.id===S.sel) el.classList.add("sel");
+  });
+}
+const trunc = (s,n) => s.length>n+8 ? s.slice(0,n+6)+"…" : s;
+function select(id){ S.sel = S.sel===id ? null : id; drawPad(); renderPanel(); }
+
+/* ============================================================ panneau */
+function slider(o){
+  const scope = o.scope, obj = scope==="profile"?S.cfg.profile:S.cfg.settings;
+  const v = o.path.reduce((a,k)=>a[k],obj);
+  const id = "f_"+o.path.join("_");
+  return `<div class="field"><div class="row"><label for="${id}">${o.label}</label><span class="val" id="${id}_v">${o.fmt(v)}</span></div>
+    <input type="range" id="${id}" min="${o.min}" max="${o.max}" step="${o.step}" value="${v}" data-scope="${scope}" data-path="${o.path.join(".")}">
+    ${o.hint?`<div class="hint">${o.hint}</div>`:""}</div>`;
+}
+function bindSliders(root, defs){
+  root.querySelectorAll('input[type=range]').forEach(inp=>{
+    const def = defs.find(d=>d.path.join(".")===inp.dataset.path);
+    const paint = ()=>{ const p=(inp.value-inp.min)/(inp.max-inp.min)*100; inp.style.setProperty("--p",p+"%"); };
+    paint();
+    inp.addEventListener("pointerdown",()=>S.interacting=true);
+    inp.addEventListener("pointerup",()=>S.interacting=false);
+    inp.addEventListener("input",()=>{ const v=+inp.value; paint(); $(`#${inp.id}_v`).textContent=def.fmt(v); patch(inp.dataset.scope, inp.dataset.path.split("."), v); });
+  });
+}
+function toggle(label, scope, path){
+  const obj = scope==="profile"?S.cfg.profile:S.cfg.settings;
+  const v = path.reduce((a,k)=>a[k],obj);
+  return `<label class="toggle">${label}<input type="checkbox" data-scope="${scope}" data-path="${path.join(".")}"${v?" checked":""}></label>`;
+}
+function bindToggles(root){
+  root.querySelectorAll(".toggle input").forEach(i=>i.addEventListener("change",()=>{ patch(i.dataset.scope, i.dataset.path.split("."), i.checked); if(S.tab==="pad") drawPad(); }));
+}
+const deg = v=>`${fmt(v)}°`, rate = v=> v<=0?"Illimitée":`${fmt(v,1)} /s`, p100 = v=>pct(v), num2 = v=>fmt(v,2);
+
+const STEER = [
+  {scope:"profile",path:["steering","angle_max_deg"],label:"Braquage complet à",min:20,max:540,step:5,fmt:deg,hint:"Angle du volant où le stick atteint 100 %. 450° = toute la course des 900°."},
+  {scope:"profile",path:["steering","gamma"],label:"Courbe γ",min:.5,max:2.5,step:.05,fmt:num2,hint:"Au-dessus de 1, plus précis au centre. En dessous, plus vif."},
+  {scope:"profile",path:["steering","deadzone_deg"],label:"Zone morte du volant",min:0,max:5,step:.1,fmt:v=>`${fmt(v,1)}°`},
+  {scope:"profile",path:["steering","anti_deadzone"],label:"Compensation de la zone morte du jeu",min:0,max:.4,step:.01,fmt:p100,hint:"Monte-la jusqu'à ce que 2 ou 3° de volant fassent tourner les roues."},
+  {scope:"profile",path:["steering","output_limit"],label:"Amplitude maximale",min:.3,max:1,step:.01,fmt:p100},
+];
+const DYN = [
+  {scope:"profile",path:["dynamics","steer_rate"],label:"Vitesse de braquage",min:0,max:20,step:.5,fmt:rate,hint:"En course complète par seconde. 0 = aucune limite, aucun retard."},
+  {scope:"profile",path:["dynamics","return_rate"],label:"Vitesse de retour au centre",min:0,max:20,step:.5,fmt:rate},
+  {scope:"profile",path:["dynamics","response_ms"],label:"Filtre de réponse",min:0,max:100,step:1,fmt:v=>`${fmt(v)} ms`,hint:"Lisse les tremblements mais ajoute du retard. Laisse à 0 si tout va bien."},
+];
+const DYN_SPEED = [
+  {scope:"profile",path:["dynamics","manual_speed"],label:"Vitesse supposée",min:0,max:1,step:.05,fmt:p100},
+  {scope:"profile",path:["dynamics","high_speed_reduction"],label:"Réduction à pleine vitesse",min:0,max:.8,step:.05,fmt:p100},
+];
+const WHEEL = [{scope:"settings",path:["wheel","rotation_deg"],label:"Rotation réglée dans G HUB",min:180,max:1080,step:10,fmt:deg,hint:"Doit être identique à G HUB, sinon les angles seront faux."}];
+
+function renderPanel(){
+  if(!S.cfg) return;
+  const P = $("#panel");
+  const t = S.tab;
+  let h = "", defs = [];
+  if(t==="pad") h = padPanel();
+  if(t==="steer"){
+    defs = STEER;
+    const g = S.cfg.profile.steering.gamma;
+    h = `<h2>Direction</h2><p>Règle la façon dont l'angle du volant devient un mouvement de stick.</p>
+      ${slider(STEER[0])}${slider(STEER[1])}
+      <div class="chips" role="group" aria-label="Courbes prédéfinies">${[[.7,"0,7 sensible"],[1,"1,0 linéaire"],[1.3,"1,3 progressive"],[1.6,"1,6 très progressive"]]
+        .map(([v,l])=>`<button class="chip" data-gamma="${v}" aria-pressed="${Math.abs(g-v)<.001}">${l}</button>`).join("")}</div>
+      ${STEER.slice(2).map(slider).join("")}`;
+  }
+  if(t==="dyn"){
+    defs = [...DYN,...DYN_SPEED];
+    const m = S.cfg.profile.dynamics.speed_mode;
+    h = `<h2>Dynamique</h2><p>Limite la vitesse à laquelle la direction peut changer, pour éviter les à-coups sans ajouter de retard.</p>
+      ${DYN.map(slider).join("")}
+      <h3>Selon la vitesse de la voiture</h3>
+      <p>GTA ne donne pas la vitesse de la voiture. En mode manuel, tu choisis une réduction fixe pour calmer la direction sur autoroute.</p>
+      <div class="chips" role="group"><button class="chip" data-speed="off" aria-pressed="${m==="off"}">Désactivé</button><button class="chip" data-speed="manual" aria-pressed="${m==="manual"}">Manuel</button></div>
+      ${m==="manual"?DYN_SPEED.map(slider).join(""):""}`;
+  }
+  if(t==="pedals"){
+    const pedalDefs = [];
+    h = `<h2>Pédales</h2><p>Choisis l'axe de chaque pédale et ce qu'elle commande sur la manette.</p>`;
+    for(const [n,info] of Object.entries(PEDALS)){
+      const pc = S.cfg.settings.pedals[n];
+      const dz = {scope:"settings",path:["pedals",n,"deadzone"],label:"Zone morte",min:0,max:.3,step:.01,fmt:p100};
+      const gm = {scope:"settings",path:["pedals",n,"gamma"],label:"Courbe γ",min:.5,max:2.5,step:.05,fmt:num2};
+      pedalDefs.push(dz,gm);
+      h += `<div class="card"><h4><span class="swatch" style="background:${info.color}"></span>${info.name}</h4>
+        <div class="grid2"><div><label for="ax_${n}">Axe</label><select id="ax_${n}" data-pedal="${n}" data-k="axis">${[0,1,2,3,4,5,6,7].map(i=>`<option value="${i}"${i===pc.axis?" selected":""}>Axe ${i}</option>`).join("")}</select></div>
+        <div><label for="tg_${n}">Commande</label><select id="tg_${n}" data-pedal="${n}" data-k="target">${S.cfg.pedal_targets.map(v=>`<option value="${v}"${v===pc.target?" selected":""}>${PEDAL_TARGET_NAMES[v]}</option>`).join("")}</select></div></div>
+        ${slider(dz)}${slider(gm)}</div>`;
+    }
+    defs = pedalDefs;
+    const cap = S.snap.capturing;
+    h += `<h3>Calibration</h3><p>Pédales relâchées, clique sur Calibrer, appuie à fond sur chaque pédale, relâche, puis clique sur Terminer.</p>
+      <div class="actions"><button class="btn ${cap?"warn":""}" id="pedCal">${cap?"Terminer la calibration":"Calibrer les pédales"}</button></div>`;
+  }
+  if(t==="wheel"){
+    defs = WHEEL;
+    const s = S.cfg.settings;
+    h = `<h2>Volant</h2>
+      <div class="field"><label for="nameF" style="display:block;margin-bottom:6px">Nom du volant à rechercher</label>
+      <div style="display:flex;gap:8px"><input type="text" id="nameF" value="${esc(s.device.name_filter)}" style="flex:1;min-width:0"><button class="btn" id="reconBtn">Reconnecter</button></div>
+      <div class="hint">Une partie du nom suffit, par exemple G29 ou G920.</div></div>
+      ${slider(WHEEL[0])}
+      <div class="grid2" style="grid-template-columns:1fr 1fr"><div><label for="stAx">Axe de direction</label><select id="stAx">${[0,1,2,3,4,5].map(i=>`<option value="${i}"${i===s.wheel.steer_axis?" selected":""}>Axe ${i}</option>`).join("")}</select></div></div>
+      ${toggle("Inverser la direction","settings",["wheel","invert"])}
+      <h3>Centre</h3>
+      ${toggle("Calibrer le centre automatiquement au branchement","settings",["calibration","auto_center"])}
+      <p>Centre actuel : <span class="num">${fmt(s.calibration.center_raw,4)}</span></p>
+      <div class="actions"><button class="btn primary" id="cenBtn">Calibrer le centre</button><button class="btn ghost" id="cenReset">Remettre à zéro</button></div>
+      <h3>Axes bruts</h3><div class="axes" id="rawAxes"></div>
+      <div class="warn-list" id="warns"></div>`;
+  }
+  P.innerHTML = h;
+  bindSliders(P, defs); bindToggles(P);
+  bindPanelActions(P);
+}
+
+function padPanel(){
+  const map = S.cfg.settings.buttons;
+  const id = S.sel;
+  const waiting = S.snap.detect;
+  const waitBox = waiting ? `<div class="waiting"><b>Appuie sur un bouton du volant</b>Il déclenchera ${esc(PAD_NAMES[waiting])} sur la manette.
+      <div class="actions" style="margin-bottom:0"><button class="btn" id="cancelDetect">Annuler</button></div></div>` : "";
+  if(!id){
+    const rows = Object.entries(map).sort((a,b)=>a[0]-b[0])
+      .map(([k,v])=>`<tr data-id="${["UP","DOWN","LEFT","RIGHT"].includes(v)?"DPAD":v}"><td>${esc(wname(+k))}</td><td>${esc(v)}</td></tr>`).join("");
+    return `<h2>Correspondances</h2><p>Sélectionne un bouton sur la manette pour le modifier, ou une ligne ci-dessous.</p>${waitBox}
+      <table class="map"><tbody>${rows || `<tr><td>Aucun bouton du volant n'est assigné.</td><td></td></tr>`}</tbody></table>`;
+  }
+  const chipsFor = t => {
+    const list = Object.entries(map).filter(([,v])=>v===t);
+    return list.length ? `<div class="chips">${list.map(([k])=>`<button class="chip" data-unmap="${k}" aria-label="Retirer ${esc(wname(+k))}">${esc(wname(+k))}<span class="x">✕</span></button>`).join("")}</div>`
+                       : `<p>Aucun bouton du volant.</p>`;
+  };
+  const assign = t => `<div class="actions"><button class="btn primary" data-detect="${t}">Assigner un bouton du volant</button></div>`;
+  let h = `<h2>${esc(PAD_NAMES[id])}</h2>`;
+  if(id==="LS"){
+    return h + `<p>L'axe horizontal du stick gauche reçoit la direction du volant, après la courbe et la dynamique.</p>
+      <div class="actions"><button class="btn primary" data-goto="steer">Régler la direction</button></div>`;
+  }
+  if(id==="DPAD"){
+    h += `<p>La croix directionnelle du volant peut piloter celle de la manette.</p>${toggle("Utiliser la croix du volant","settings",["hat_to_dpad"])}${waitBox}`;
+    for(const d of ["UP","DOWN","LEFT","RIGHT"]) h += `<h3>${PAD_NAMES[d]}</h3>${chipsFor(d)}${waiting?"":assign(d)}`;
+    return h;
+  }
+  if(id==="LT"||id==="RT"||id==="RS"){
+    const pedals = Object.entries(S.cfg.settings.pedals);
+    const targets = id==="RS" ? ["RS_Y+","RS_Y-"] : [id];
+    const linked = pedals.filter(([,p])=>targets.includes(p.target));
+    h += `<h3>Pédales</h3>${linked.length?`<div class="chips">${linked.map(([n,p])=>`<span class="chip">${PEDALS[n].name}${id==="RS"?` (${p.target.endsWith("+")?"haut":"bas"})`:""}</span>`).join("")}</div>`:"<p>Aucune pédale.</p>"}
+      <div class="actions"><button class="btn" data-goto="pedals">Changer dans Pédales</button></div>`;
+    if(id==="RS") return h;
+    h += `<h3>Boutons qui enfoncent la gâchette à fond</h3><p>Pratique pour un frein à main sur une palette.</p>${waitBox}${chipsFor(id)}${waiting?"":assign(id)}`;
+    return h;
+  }
+  return h + `<p>Boutons du volant qui déclenchent ${esc(PAD_NAMES[id])}.</p>${waitBox}${chipsFor(id)}${waiting?"":assign(id)}`;
+}
+
+function bindPanelActions(P){
+  P.querySelectorAll("[data-detect]").forEach(b=>b.onclick=async()=>{ await api("POST","/api/buttons/detect",{target:b.dataset.detect}); S.snap.detect=b.dataset.detect; renderPanel(); drawPad(); });
+  P.querySelectorAll("[data-unmap]").forEach(b=>b.onclick=async()=>{ await api("DELETE",`/api/buttons/${b.dataset.unmap}`); await loadState(); });
+  P.querySelectorAll("[data-goto]").forEach(b=>b.onclick=()=>setTab(b.dataset.goto));
+  P.querySelectorAll("tr[data-id]").forEach(r=>r.onclick=()=>select(r.dataset.id));
+  P.querySelectorAll("[data-gamma]").forEach(b=>b.onclick=()=>{ patch("profile",["steering","gamma"],+b.dataset.gamma); renderPanel(); });
+  P.querySelectorAll("[data-speed]").forEach(b=>b.onclick=()=>{ patch("profile",["dynamics","speed_mode"],b.dataset.speed); renderPanel(); });
+  P.querySelectorAll("select[data-pedal]").forEach(s=>s.onchange=()=>{ const v = s.dataset.k==="axis"?+s.value:s.value; patch("settings",["pedals",s.dataset.pedal,s.dataset.k],v); drawPad(); });
+  const on = (sel,fn)=>{ const e=P.querySelector(sel); if(e) e.onclick=fn; };
+  on("#cancelDetect", async()=>{ await api("POST","/api/buttons/detect/cancel"); S.snap.detect=null; renderPanel(); drawPad(); });
+  on("#pedCal", async()=>{
+    if(S.snap.capturing){ const r = await api("POST","/api/calibrate/pedals/finish"); S.snap.capturing=false;
+      toast(r.calibrated?.length ? `Pédales calibrées : ${r.calibrated.map(n=>PEDALS[n].name).join(", ")}` : "Aucune pédale n'a assez bougé. Recommence en appuyant à fond.", !r.calibrated?.length);
+      await loadState(); }
+    else { await api("POST","/api/calibrate/pedals/start"); S.snap.capturing=true; renderPanel(); }
+  });
+  on("#cenBtn", async()=>{ await api("POST","/api/calibrate/center"); toast("Centre calibré"); await loadState(); });
+  on("#cenReset", async()=>{ await api("POST","/api/calibrate/center/reset"); await loadState(); });
+  on("#reconBtn", async()=>{ await api("PATCH","/api/settings",{device:{name_filter:$("#nameF").value.trim()}}); toast("Recherche du volant…"); });
+  const ax = P.querySelector("#stAx"); if(ax) ax.onchange=()=>patch("settings",["wheel","steer_axis"],+ax.value);
+}
+
+/* ============================================================ onglets & profils */
+function setTab(t){
+  S.tab = t;
+  document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-selected", b.dataset.tab===t));
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active", v.id==="view-"+t));
+  if(t==="steer") loadCurve();
+  renderPanel(); resizeCanvases();
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+
+$("#profileSel").onchange = async e => {
+  if($("#modified").classList.contains("show") && !confirm("Le profil actuel a des modifications non enregistrées. Changer quand même ?")){ e.target.value=S.cfg.profile_name; return; }
+  await api("POST","/api/profile/activate",{name:e.target.value}); await loadState(); toast(`Profil « ${e.target.value} » chargé`);
+};
+$("#saveBtn").onclick = async()=>{ await api("POST","/api/profile/save",{}); await loadState(); toast(`Profil « ${S.cfg.profile_name} » enregistré`); };
+$("#saveAsBtn").onclick = async()=>{ const n = prompt("Nom du nouveau profil :", "Mon GTA"); if(!n) return;
+  const r = await api("POST","/api/profile/save",{name:n}); await loadState(); toast(`Profil « ${r.name} » enregistré`); };
+$("#resetBtn").onclick = async()=>{ const n=S.cfg.profile_name, builtin=S.cfg.builtin.includes(n);
+  if(!confirm(builtin?`Remettre « ${n} » à ses valeurs d'origine ?`:`Supprimer le profil « ${n} » ?`)) return;
+  await api("POST","/api/profile/reset"); await loadState(); toast(builtin?`Profil « ${n} » réinitialisé`:`Profil « ${n} » supprimé`); };
+$("#engineBtn").onclick = async()=>{ await api("POST",`/api/engine/${S.snap.running?"stop":"start"}`); };
+
+/* ============================================================ temps réel */
+let ws;
+function connect(){
+  ws = new WebSocket(`${location.protocol==="https:"?"wss":"ws"}://${location.host}/ws`);
+  ws.onopen = ()=>$("#offline").classList.remove("show");
+  ws.onclose = ()=>{ $("#offline").classList.add("show"); setTimeout(connect, 1500); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    const prev = S.snap;
+    S.snap = m;
+    if(S.cfg && m.version !== S.version){ S.version = m.version; loadState(); }
+    else if(prev.detect !== m.detect && S.tab==="pad"){ renderPanel(); drawPad(); }
+    else if(prev.capturing !== m.capturing && S.tab==="pedals"){ renderPanel(); }
+    setDirty(m.dirty);
+    queueFrame();
+  };
+}
+let frameQueued = false;
+function queueFrame(){ if(!frameQueued){ frameQueued = true; requestAnimationFrame(()=>{ frameQueued=false; paintLive(); }); } }
+
+function paintLive(){
+  const m = S.snap;
+  $("#dot").classList.toggle("on", !!m.connected);
+  $("#devName").textContent = m.device || (m.running ? "Volant non détecté" : "Moteur arrêté");
+  $("#devOut").textContent = m.controller ? `vers ${m.controller.toLowerCase()}` : "";
+  $("#hz").textContent = `${fmt(m.hz||0)} Hz`;
+  $("#engineBtn").textContent = m.running ? "Arrêter" : "Démarrer";
+  const a = m.angle||0;
+  $("#tAngle").firstChild.textContent = `${a>0?"+":""}${fmt(a,1)}°`;
+  $("#miniWheel").setAttribute("transform",`rotate(${a})`);
+  const o = m.output||0;
+  $("#tStick").textContent = `${o>0?"+":""}${pct(o)}`;
+  const sb = $("#tStickBar"); sb.style.left = `${50+Math.min(o,0)*50}%`; sb.style.width = `${Math.abs(o)*50}%`;
+  const pd = m.pedals||{};
+  for(const [k,id] of [["throttle","Gas"],["brake","Brake"],["clutch","Clutch"]]){
+    $(`#t${id}`).textContent = pct(pd[k]||0); $(`#t${id}Bar`).style.width = `${(pd[k]||0)*100}%`;
+  }
+  const st = [m.status && `<b>${esc(m.status)}</b>`, m.calib_msg && esc(m.calib_msg)].filter(Boolean);
+  $("#status").innerHTML = st.join("<br>");
+
+  // manette
+  if(S.tab==="pad"){
+    const on = new Set(m.pad_buttons||[]);
+    document.querySelectorAll("#pad .ctl").forEach(g=>{
+      const id = g.dataset.id;
+      if(id==="DPAD") g.querySelectorAll(".dp").forEach(r=>r.parentNode && r.classList.toggle("lit", on.has(r.dataset.dir)));
+      g.classList.toggle("on", on.has(id));
+    });
+    document.querySelectorAll("#pad .dp").forEach(r=>{ r.style.fill = on.has(r.dataset.dir) ? "var(--accent)" : ""; });
+    for(const id of ["LT","RT"]){ const v = id==="LT"?m.lt:m.rt; const f=$("#fill"+id); if(f){ f.setAttribute("y",78-42*(v||0)); f.setAttribute("height",42*(v||0)); } }
+    const ls=$("#lsCap"); if(ls) ls.setAttribute("cx",330+o*14);
+    const rs=$("#rsCap"); if(rs) rs.setAttribute("cy",262-(m.ry||0)*12);
+  }
+  if(S.tab==="steer") drawCurve();
+  if(S.tab==="dyn") drawHistory();
+  if(S.tab==="pedals") drawPedalsBig();
+  if(S.tab==="wheel"){
+    $("#bigWheel").setAttribute("transform",`rotate(${a})`);
+    $("#bigAngle").textContent = `${a>0?"+":""}${fmt(a,1)}°`;
+    $("#bigAngleSub").textContent = `Position normalisée ${fmt(m.u||0,3)}`;
+    const ra = $("#rawAxes"); if(ra) ra.innerHTML = (m.raw_axes||[]).map((v,i)=>`<span>Axe ${i} <b class="num">${fmt(v,3)}</b></span>`).join("") || "<span>Aucun axe lu</span>";
+    const w = $("#warns"); if(w) w.innerHTML = (m.warnings||[]).map(x=>`<p>${esc(x)}</p>`).join("");
+  }
+}
+
+/* ============================================================ graphiques */
+function ctx2d(c){
+  const r = c.getBoundingClientRect(), d = devicePixelRatio||1;
+  if(c.width !== Math.round(r.width*d) || c.height !== Math.round(r.height*d)){ c.width=Math.round(r.width*d); c.height=Math.round(r.height*d); }
+  const g = c.getContext("2d"); g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,r.width,r.height);
+  return [g, r.width, r.height];
+}
+function resizeCanvases(){ queueFrame(); }
+addEventListener("resize", resizeCanvases);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+let curveTimer;
+function loadCurve(){ clearTimeout(curveTimer); curveTimer = setTimeout(async()=>{ S.curve = await api("GET","/api/curve"); queueFrame(); }, 40); }
+
+function axesFrame(g,W,H,pad){
+  g.strokeStyle = css("--line"); g.lineWidth = 1;
+  for(const v of [-1,-.5,0,.5,1]){ const y = pad.t+(1-v)/2*(H-pad.t-pad.b); g.beginPath(); g.moveTo(pad.l,y); g.lineTo(W-pad.r,y); g.stroke();
+    g.fillStyle = css("--faint"); g.font = `12px ${css("--display")}`; g.textAlign="right"; g.fillText(`${v>0?"+":""}${Math.round(v*100)}`, pad.l-8, y+4); }
+}
+function drawCurve(){
+  const c = $("#curve"); if(!S.curve) return;
+  const [g,W,H] = ctx2d(c), pad = {l:46,r:20,t:20,b:34};
+  const {rotation:rot, angle_max:amax, points} = S.curve, half = rot/2;
+  const X = a => pad.l + (a+half)/rot*(W-pad.l-pad.r), Y = v => pad.t+(1-v)/2*(H-pad.t-pad.b);
+  axesFrame(g,W,H,pad);
+  g.fillStyle = css("--faint"); g.textAlign = "center";
+  for(const a of [-half,-amax,0,amax,half]){ g.fillText(`${a>0?"+":""}${Math.round(a)}°`, X(a), H-12);
+    if(Math.abs(a)===amax && amax<half){ g.setLineDash([3,4]); g.strokeStyle=css("--line"); g.beginPath(); g.moveTo(X(a),pad.t); g.lineTo(X(a),H-pad.b); g.stroke(); g.setLineDash([]); } }
+  g.setLineDash([6,6]); g.strokeStyle = css("--faint"); g.lineWidth = 1.5; g.beginPath();
+  [[-half,-1],[-amax,-1],[amax,1],[half,1]].forEach(([a,v],i)=>i?g.lineTo(X(a),Y(v)):g.moveTo(X(a),Y(v))); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = css("--accent"); g.lineWidth = 2.5; g.shadowColor = css("--glow"); g.shadowBlur = 10; g.beginPath();
+  points.forEach(([a,v],i)=>i?g.lineTo(X(a),Y(v)):g.moveTo(X(a),Y(v))); g.stroke(); g.shadowBlur = 0;
+  const m = S.snap, x = X(Math.max(-half,Math.min(half,m.angle||0)));
+  g.strokeStyle = css("--accent"); g.lineWidth = 2; g.beginPath(); g.arc(x,Y(m.shaped||0),8,0,7); g.stroke();
+  g.fillStyle = css("--amber"); g.beginPath(); g.arc(x,Y(m.output||0),5,0,7); g.fill();
+}
+function drawHistory(){
+  const c = $("#hist"); const [g,W,H] = ctx2d(c), pad = {l:46,r:20,t:20,b:20};
+  axesFrame(g,W,H,pad);
+  const h = S.snap.history||[]; if(h.length<2) return;
+  const X = i => pad.l + i/(h.length-1)*(W-pad.l-pad.r), Y = v => pad.t+(1-v)/2*(H-pad.t-pad.b);
+  for(const [k,col,w] of [[0,css("--faint"),1.5],[1,css("--accent"),2.5]]){
+    g.strokeStyle = col; g.lineWidth = w; g.beginPath(); h.forEach((p,i)=>i?g.lineTo(X(i),Y(p[k])):g.moveTo(X(i),Y(p[k]))); g.stroke();
+  }
+}
+function drawPedalsBig(){
+  const root = $("#pedalsBig"); const pd = S.snap.pedals||{};
+  if(!root.children.length) root.innerHTML = Object.entries(PEDALS).map(([n,i])=>`<div class="pedal"><div class="pct num" id="pb_${n}_p">0 %</div><div class="well"><div id="pb_${n}" style="background:${i.color}"></div></div><div class="name">${i.name}</div><div class="tgtlbl" id="pb_${n}_t"></div></div>`).join("");
+  for(const n of Object.keys(PEDALS)){
+    $(`#pb_${n}`).style.height = `${(pd[n]||0)*100}%`; $(`#pb_${n}_p`).textContent = pct(pd[n]||0);
+    if(S.cfg) $(`#pb_${n}_t`).textContent = PEDAL_TARGET_NAMES[S.cfg.settings.pedals[n].target];
+  }
+}
+
+/* ============================================================ divers */
+let toastT;
+function toast(msg, err=false){ const t=$("#toast"); t.textContent=msg; t.classList.toggle("err",err); t.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("show"),2600); }
+
+loadState().then(connect);
+</script>
+</body>
+</html>
