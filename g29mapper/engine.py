@@ -77,7 +77,7 @@ class Engine(threading.Thread):
         self.pipeline = Pipeline(cfg, self.calib)
         self.input_factory = input_factory or (lambda: InputManager(cfg.settings["device"]["name_filter"]))
         self.controller_factory = controller_factory or VGamepadController
-        self._stop = threading.Event()
+        self._stop_evt = threading.Event()  # ne pas nommer _stop : écrase Thread._stop()
         self._reconnect = threading.Event()
         self.lock = threading.Lock()
         rate = cfg.settings["device"]["rate_hz"]
@@ -91,7 +91,7 @@ class Engine(threading.Thread):
 
     # ---- API pour l'interface
     def stop(self) -> None:
-        self._stop.set()
+        self._stop_evt.set()
 
     def request_reconnect(self) -> None:
         self._reconnect.set()
@@ -143,7 +143,7 @@ class Engine(threading.Thread):
         hz, ticks, win_t0 = 0.0, 0, last
 
         try:
-            while not self._stop.is_set():
+            while not self._stop_evt.is_set():
                 now = time.perf_counter()
                 dt = clamp(now - last, 0.0, 0.1)
                 last = now

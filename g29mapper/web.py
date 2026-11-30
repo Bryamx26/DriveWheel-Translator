@@ -316,6 +316,15 @@ def main() -> None:
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args()
 
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        try:
+            probe.bind((args.host, args.port))
+        except OSError:
+            print(f"Le port {args.port} est déjà utilisé : G29 Mapper tourne sans doute déjà dans une autre fenêtre.\n"
+                  f"Ferme-la (Ctrl+C), ou lance sur un autre port : --port {args.port + 1}")
+            raise SystemExit(1)
+
     cfg = ConfigManager()
     rt = Runtime(cfg)
     rt.start()

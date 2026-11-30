@@ -63,3 +63,14 @@ def test_disconnect_sends_neutral_and_reconnects(tmp_path):
     snap, _ = run_engine(tmp_path, wheel, ctrl, 1.2)
     assert "neutral" in sent               # direction relâchée au débranchement
     assert wheel.polls > 60                # reconnecté et relu ensuite
+
+
+def test_stop_and_join_do_not_crash(tmp_path):
+    """Régression : un attribut nommé _stop écrasait Thread._stop() et faisait planter join() sous Python 3.10."""
+    cfg = ConfigManager(tmp_path)
+    eng = Engine(cfg, input_factory=FakeWheel, controller_factory=NullController)
+    eng.start()
+    time.sleep(0.2)
+    eng.stop()
+    eng.join(2)
+    assert not eng.is_alive()
